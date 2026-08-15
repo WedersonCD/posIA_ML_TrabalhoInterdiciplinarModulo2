@@ -6,8 +6,6 @@ from pathlib import Path
 
 from airflow.sdk import dag, task
 
-from airflow.providers.amazon.aws.operators.athena import AthenaOperator
-
 from airflow.providers.amazon.aws.operators.lambda_function import (
     LambdaCreateFunctionOperator
 )
@@ -73,10 +71,6 @@ def aws_envsetup():
     aws_conn_id='AWS_LAB'
     aws_account_role="arn:aws:iam::619893207681:role/LabRole"
     
-    s3_athenaLog_bucket="cluster-paper-ifg-athena-log"
-
-    athena_database_name="unstructured"
-    athena_queryOutput_bucket=f"s3://{s3_athenaLog_bucket}/"
 
     airflow_containerFolder="/opt/airflow/dags"
 
@@ -85,12 +79,7 @@ def aws_envsetup():
         task_id="create_bucket_clusterPaperIFG",
         bucket_name='cluster-paper-ifg'
     )
-    create_bucket_athenaLog =    S3CreateBucketOperator(
-        aws_conn_id=aws_conn_id,
-        task_id="create_bucket_athenaLog",
-        bucket_name=s3_athenaLog_bucket
-    )
-
+    
     create_lambda_function_crawlerLinks = LambdaCreateFunctionOperator(
         aws_conn_id=aws_conn_id,
         task_id="create_lambda_function_crawlerLinks",
@@ -142,42 +131,16 @@ def aws_envsetup():
         },
     )
 
-    create_athena_database = AthenaOperator(
-        aws_conn_id=aws_conn_id,
-        task_id="create_athena_database",
-        query=f"CREATE DATABASE IF NOT EXISTS {athena_database_name}",
-        database=athena_database_name,
-        output_location=athena_queryOutput_bucket,
-        sleep_time=1
-    )
 
-    create_athena_table_metadata = AthenaOperator(
-        aws_conn_id=aws_conn_id,
-        task_id="create_athena_table_metadata",
-        query=get_file_content(f"{airflow_containerFolder}/athena/unstructured_create_metadata.sql"),
-        database=athena_database_name,
-        output_location=athena_queryOutput_bucket
-    )
 
-    create_athena_table_tableOfContent = AthenaOperator(
-        aws_conn_id=aws_conn_id,
-        task_id="create_athena_table_tableOfContent",
-        query=get_file_content(f"{airflow_containerFolder}/athena/unstructured_create_tableOfContent.sql"),
-        database=athena_database_name,
-        output_location=athena_queryOutput_bucket
-    )
 
     #chain
     [
-        create_bucket_athenaLog,
         create_bucket_clusterPaperIFG,
         create_lambda_function_crawlerTableOfContent,
         create_lambda_function_crawlerLinks,
         create_lambda_function_crawlerPapers,
         create_lambda_function_crawlerPDF,
-    ] >> create_athena_database >> [
-        create_athena_table_metadata,
-        create_athena_table_tableOfContent,
     ]
-
+    
 aws_envsetup()

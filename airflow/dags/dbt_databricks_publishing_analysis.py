@@ -5,7 +5,6 @@ import pendulum
 
 from airflow.sdk import dag, task
 from airflow.providers.standard.operators.bash import BashOperator
-from airflow.providers.databricks.operators.databricks import DatabricksRunNowOperator
 
 
 
@@ -50,7 +49,7 @@ DBT_ENV = {
     catchup=False,
     tags=["clusterPaperIFG","dbt"],
 )
-def dbt_databricks_pipeline():
+def dbt_databricks_publishing_analysis():
     #"""
 
     dbt_deps = BashOperator (
@@ -63,6 +62,20 @@ def dbt_databricks_pipeline():
     dbt_compile = BashOperator (
         task_id="dbt_compile",
         bash_command=f"dbt compile {DBT_COMMON_ARGUMENTS}",
+        env=DBT_ENV,
+        append_env=True
+    )
+
+    dbt_build_stage = BashOperator (
+        task_id="dbt_build_bronze",
+        bash_command=f"dbt build --select tag:stage {DBT_COMMON_ARGUMENTS}",
+        env=DBT_ENV,
+        append_env=True
+    )
+
+    dbt_build_bronze = BashOperator (
+        task_id="dbt_build_bronze",
+        bash_command=f"dbt build --select tag:bronze {DBT_COMMON_ARGUMENTS}",
         env=DBT_ENV,
         append_env=True
     )
@@ -80,17 +93,9 @@ def dbt_databricks_pipeline():
         env=DBT_ENV,
         append_env=True
     )
-    #"""
-    databricks_moveToS3 = DatabricksRunNowOperator (
-        task_id="export_publishingAnalysis_s3",
-        databricks_conn_id='DATABRICKS_DBT',
-        job_id='788836989915187',
-        wait_for_termination=True,
-    )
 
 
-
-    dbt_deps >> dbt_compile >> dbt_build_silver >> dbt_build_gold >> databricks_moveToS3
+    dbt_build_stage >> dbt_build_bronze >> dbt_deps >> dbt_compile >> dbt_build_silver >> dbt_build_gold
     
 
-dbt_databricks_pipeline()
+dbt_databricks_publishing_analysis()
